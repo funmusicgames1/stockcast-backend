@@ -141,6 +141,41 @@ def _run_claude(prompt: str) -> dict | None:
         return None
 
 
+def _build_gemini_response_schema(types):
+    """
+    Enforces the exact field names/types of the JSON we need, instead of
+    just asking for them in the prompt's English text. Without this, the
+    model is free to phrase the JSON differently call to call at a
+    non-zero temperature -- confirmed in practice: one day's response used
+    "reason" (matching the prompt) and the very next day's used "reasons",
+    with identical code/SDK/prompt, silently breaking the frontend (which
+    hardcodes the field name). A schema makes the key name a guarantee
+    from the API rather than a hope based on wording.
+    """
+    pick = {
+        "type": types.Type.OBJECT,
+        "properties": {
+            "rank":                  types.Schema(type=types.Type.INTEGER),
+            "ticker":                types.Schema(type=types.Type.STRING),
+            "company":               types.Schema(type=types.Type.STRING),
+            "sector":                types.Schema(type=types.Type.STRING),
+            "predicted_change_pct":  types.Schema(type=types.Type.NUMBER),
+            "reason":                types.Schema(type=types.Type.STRING),
+        },
+        "required": ["rank", "ticker", "company", "sector", "predicted_change_pct", "reason"],
+    }
+    return types.Schema(
+        type=types.Type.OBJECT,
+        properties={
+            "date":           types.Schema(type=types.Type.STRING),
+            "market_summary": types.Schema(type=types.Type.STRING),
+            "winners":        types.Schema(type=types.Type.ARRAY, items=types.Schema(**pick)),
+            "losers":         types.Schema(type=types.Type.ARRAY, items=types.Schema(**pick)),
+        },
+        required=["date", "market_summary", "winners", "losers"],
+    )
+
+
 def _run_gemini(prompt: str) -> dict | None:
     """Call Google Gemini API and return parsed predictions. Retries on 429 (rate limit) and 503 (service unavailable/high demand)."""
     api_key = os.getenv("GEMINI_API_KEY")
@@ -156,6 +191,7 @@ def _run_gemini(prompt: str) -> dict | None:
         # version v1" after a google-genai library update (requirements.txt
         # pins >=1.0.0 with no upper bound, so this can shift under us again).
         client = genai.Client(api_key=api_key, http_options=types.HttpOptions(api_version="v1beta"))
+        response_schema = _build_gemini_response_schema(types)
 
         for attempt in range(3):  # up to 3 attempts
             try:
@@ -167,6 +203,8 @@ def _run_gemini(prompt: str) -> dict | None:
                         temperature=0.7,
                         max_output_tokens=4096,
                         thinking_config=types.ThinkingConfig(thinking_budget=0),
+                        response_mime_type="application/json",
+                        response_schema=response_schema,
                     )
                 )
                 raw = response.text
