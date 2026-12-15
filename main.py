@@ -703,57 +703,6 @@ def run_levels_morning():
     _finish(payload)
 
 
-def run_test_schema():
-    """
-    TEMPORARY diagnostic, not part of the real pipeline -- calls Gemini
-    with a tiny fake dataset to confirm the new response_schema in
-    analyzer.py actually produces a "reason" key (not "reasons" or
-    anything else) on a real live API call. No database writes, no
-    data.json export, no effect on any real prediction/open-price/levels
-    data. Safe to run at any time of day. Remove this mode once the fix
-    is confirmed working on a real scheduled run.
-    """
-    logger.info("=" * 60)
-    logger.info("TEST: Gemini response_schema smoke test (no side effects)")
-    logger.info("=" * 60)
-
-    from analyzer import build_prompt, _run_gemini
-
-    fake_stock_data = {
-        "AAPL": {"current_price": 200.0, "daily_change_pct": 1.2, "weekly_change_pct": 3.4,
-                 "monthly_change_pct": 5.6, "volume_ratio": 1.1, "momentum_score": 70},
-        "TSLA": {"current_price": 250.0, "daily_change_pct": -0.8, "weekly_change_pct": -2.1,
-                 "monthly_change_pct": 1.0, "volume_ratio": 1.4, "momentum_score": 40},
-    }
-    fake_news = {"macro": ["Fed holds rates steady"], "sector": {}}
-
-    prompt = build_prompt(fake_stock_data, fake_news)
-    result = _run_gemini(prompt)
-
-    if not result:
-        logger.error("TEST FAILED: Gemini call returned no result (see errors above).")
-        sys.exit(1)
-
-    winners = result.get("winners", [])
-    losers = result.get("losers", [])
-    logger.info(f"TEST: got {len(winners)} winners, {len(losers)} losers.")
-
-    if not winners:
-        logger.error("TEST FAILED: no winners in response.")
-        sys.exit(1)
-
-    first = winners[0]
-    logger.info(f"TEST: first winner object keys: {sorted(first.keys())}")
-    if "reason" in first:
-        logger.info(f"TEST PASSED: 'reason' key present. Value: {first['reason']!r}")
-    elif "reasons" in first:
-        logger.error(f"TEST FAILED: model still returned 'reasons' (plural) despite schema. Value: {first['reasons']!r}")
-        sys.exit(1)
-    else:
-        logger.error(f"TEST FAILED: neither 'reason' nor 'reasons' present. Keys: {sorted(first.keys())}")
-        sys.exit(1)
-
-
 def run_levels_gap():
     """
     ~9:34 AM ET: gap-based X1-X5 levels for the fixed watchlist, once today's
@@ -888,7 +837,7 @@ def push_to_github(json_path: str) -> bool:
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("--mode", choices=["predictions", "market_open", "accuracy", "backfill", "backfill_open", "fix_prev_close", "levels_morning", "levels_gap", "test_schema"], default="predictions")
+    parser.add_argument("--mode", choices=["predictions", "market_open", "accuracy", "backfill", "backfill_open", "fix_prev_close", "levels_morning", "levels_gap"], default="predictions")
     parser.add_argument("--file", help="JSON file path for --mode backfill / backfill_open (see backfill_data/)")
     parser.add_argument("--date", help="Target date (YYYY-MM-DD) for --mode backfill_open / fix_prev_close")
     args = parser.parse_args()
@@ -915,5 +864,3 @@ if __name__ == "__main__":
         run_levels_morning()
     elif args.mode == "levels_gap":
         run_levels_gap()
-    elif args.mode == "test_schema":
-        run_test_schema()

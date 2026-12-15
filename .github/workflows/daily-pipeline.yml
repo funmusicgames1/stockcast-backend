@@ -28,7 +28,6 @@ on:
           - fix_prev_close
           - levels_morning
           - levels_gap
-          - test_schema
       backfill_file:
         description: 'Path to a prediction JSON file under backfill_data/ (used when mode is backfill or backfill_open)'
         required: false
