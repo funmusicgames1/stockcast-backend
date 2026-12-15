@@ -97,6 +97,17 @@ GitHub Actions' "Run workflow" button / `gh workflow run`).
   manual/`workflow_dispatch` triggers — only enforced for the automated
   `schedule` trigger (checked via a `TRIGGER_EVENT` env var), so manual
   runs/testing are never blocked by the clock.
+  Gemini's call (`analyzer._run_gemini`) uses a `response_schema` (not
+  just prompt wording) to force each winner/loser's reason field to
+  literally be named `reason` — confirmed in practice that at
+  `temperature=0.7` with no schema, the model could (and once did)
+  return `reasons` (plural) instead on a given call, with identical
+  code/prompt/SDK version the day before — silently breaking the
+  frontend's hardcoded `e.reason` reference for that entire day. `_run_claude`
+  has no equivalent enforcement (it'd need forced tool-use/function-calling
+  with an `input_schema`, not just a prompt, to get the same guarantee) —
+  if Claude's key is ever working again, this same class of drift is
+  possible there too until that's added.
 - **`market_open`** — price checkpoint, same manual-bypass behavior as
   above. No new AI call.
 - **`accuracy`** — scores today's own predictions against today's real
@@ -174,6 +185,16 @@ Yahoo bars into one O/H/L/C candle (Yahoo has no native 3-min interval).
 Upserted into the **same** `daily_levels` row the morning stage created
 (`UNIQUE(date, ticker)` in `supabase_setup.sql`), so one row per
 ticker/day ends up holding both the Pivot/S/R and the gap fields.
+
+**`run_levels_gap()`'s `data.json` export must pass `today_open_prices_map`
+to `build_frontend_json()`.** It previously didn't (only `run_market_open`
+and `run_accuracy` did), so every winner's `open_price`/`gap_pct` — which
+`run_market_open` had correctly written to Supabase and exported just
+~3 minutes earlier — got reset to `null` by this run and stayed that way
+for the rest of the day, until the evening `accuracy` run recomputed them.
+Present every trading day since this mode was added (2026-11-11) until
+fixed 2026-12-15; easy to miss because it silently self-corrects by
+evening.
 
 ### Delivery
 
