@@ -761,6 +761,7 @@ def run_levels_gap():
         stock_data                 = None,
         claude_predictions         = None,
         gemini_predictions         = get_predictions_for_date(today_str),
+        today_open_prices_map      = get_open_prices_for_date(today_str),
         yesterday_open_prices_map  = get_open_prices_for_date(yesterday_str),
         levels_data                = get_latest_daily_levels(),
     )
